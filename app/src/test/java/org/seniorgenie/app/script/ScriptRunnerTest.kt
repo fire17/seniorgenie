@@ -39,15 +39,15 @@ class ScriptRunnerTest {
 
     @Test
     fun planExpandsInputAndKeepsValueOutOfLabels() {
-        val plan = ScriptPlanner.plan(bezeqSteps, mapOf("id_number" to " 012345678 "))
+        val plan = ScriptPlanner.plan(bezeqSteps, mapOf("id_number" to " 4242 "))
         assertEquals(5, plan.size)
         assertEquals(listOf(Action.Pause(6000)), plan[0].actions)
         val input = plan[2]
         assertEquals("Entering ID number then #", input.label)
-        assertEquals(10, input.actions.size)
-        assertTrue(input.actions.take(9).all { it is Action.Key && it.fromUserInput })
+        assertEquals(5, input.actions.size)
+        assertTrue(input.actions.take(4).all { it is Action.Key && it.fromUserInput })
         assertEquals(Action.Key('#', fromUserInput = false), input.actions.last())
-        assertTrue(plan.none { it.label.contains("012345678") })
+        assertTrue(plan.none { it.label.contains("4242") })
     }
 
     @Test
