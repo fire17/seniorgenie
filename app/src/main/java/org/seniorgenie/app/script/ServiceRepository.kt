@@ -3,7 +3,7 @@ package org.seniorgenie.app.script
 import android.content.Context
 import android.util.Log
 
-/** Loads every assets/services/*.json file. Broken files are skipped and logged. */
+/** Loads every JSON file in assets/services. Broken files are skipped and logged. */
 object ServiceRepository {
     private const val DIR = "services"
     private const val TAG = "ServiceRepository"

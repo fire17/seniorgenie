@@ -29,7 +29,7 @@ sealed class Step {
     data class Input(val field: String, val label: String, val then: String) : Step()
 }
 
-/** A phone service the app knows how to navigate. Loaded from assets/services/*.json. */
+/** A phone service the app knows how to navigate. Loaded from the JSON files in assets/services. */
 data class ServiceDefinition(
     val id: String,
     val name: String,
