@@ -40,8 +40,16 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # Keep the tail of the Gradle output and surface it as a public error
+      # annotation, so a failure is readable without log access.
       - name: Run unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+        run: |
+          set -o pipefail
+          ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee gradle-test.log || {
+            grep -E "^e: |error:|FAILED|What went wrong|Could not|Execution failed|Caused by|> " gradle-test.log \
+              | head -40 | sed 's/%/%25/g' | while IFS= read -r l; do echo "::error title=gradle::$l"; done
+            exit 1
+          }
 
       - name: Build debug APK
         run: ./gradlew --no-daemon assembleDebug
