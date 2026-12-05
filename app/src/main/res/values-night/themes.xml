@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SeniorGenie" parent="android:Theme.Material.DarkActionBar">
+    <style name="Theme.SeniorGenie" parent="android:Theme.Material">
         <item name="android:colorPrimary">@color/primary</item>
         <item name="android:colorAccent">@color/primary</item>
     </style>
