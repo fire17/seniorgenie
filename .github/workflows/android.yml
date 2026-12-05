@@ -27,16 +27,9 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # GitHub's ubuntu runners ship an Android SDK (ANDROID_HOME); use it
-      # directly instead of a setup action, and add platform 34 if missing.
-      - name: Install SDK platform 34 and build tools
-        run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          yes | "$SDKM" --licenses > /dev/null || true
-          "$SDKM" "platforms;android-34" "build-tools;34.0.0"
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-
+      # Same as the Mobile Codex build that already works on these runners:
+      # the runner's preinstalled Android SDK (ANDROID_HOME) is used as-is;
+      # AGP downloads any missing platform itself. No SDK setup step.
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 

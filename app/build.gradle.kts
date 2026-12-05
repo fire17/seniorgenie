@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "org.seniorgenie.app"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "org.seniorgenie.app"
