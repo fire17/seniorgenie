@@ -42,8 +42,11 @@ jobs:
             # GitHub keeps only ~10 annotations per step, so send the error lines only:
             # Kotlin compile errors ("e:") first, then Gradle's "What went wrong" block,
             # skipping stack frames.
-            { grep -E "^e: " gradle-test.log | head -6; grep -A6 -E "What went wrong" gradle-test.log; } \
-              | grep -v -E "^\s+at |^\s*\.\.\. [0-9]+ more|^\s*$|^\* Try" | head -10 \
+            { grep -E "^e: " gradle-test.log | head -5;
+              grep -i -E "wrong|error|fail|exception|unresolved|cannot|could not" gradle-test.log \
+                | grep -v -E "^\s+at |^> Task|deprecat" | head -8;
+              echo "log lines: $(wc -l < gradle-test.log); last: $(tail -n 1 gradle-test.log)"; } \
+              | head -10 \
               | sed 's/%/%25/g' | while IFS= read -r l; do echo "::error title=gradle::$l"; done
             echo "lines in log: $(wc -l < gradle-test.log)"
             exit 1
