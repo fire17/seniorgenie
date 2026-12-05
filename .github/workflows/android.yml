@@ -46,8 +46,12 @@ jobs:
         run: |
           set -o pipefail
           ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee gradle-test.log || {
-            grep -E "^e: |error:|FAILED|What went wrong|Could not|Execution failed|Caused by|> " gradle-test.log \
-              | head -40 | sed 's/%/%25/g' | while IFS= read -r l; do echo "::error title=gradle::$l"; done
+            # GitHub keeps only ~10 annotations per step: send only real errors,
+            # most specific first (Kotlin compile errors, then test failures, then Gradle's summary).
+            { grep -E "^e: " gradle-test.log; grep -E "FAILED$|Exception|AssertionError|expected:" gradle-test.log;
+              grep -A3 -E "What went wrong" gradle-test.log; } \
+              | grep -v -E "^> Task" | head -10 | sed 's/%/%25/g' \
+              | while IFS= read -r l; do echo "::error title=gradle::$l"; done
             exit 1
           }
 
