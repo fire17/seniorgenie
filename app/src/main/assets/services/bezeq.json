@@ -1,0 +1,14 @@
+{
+  "id": "bezeq",
+  "name": "Bezeq billing",
+  "number": "199",
+  "status": "unverified",
+  "notes": "UNVERIFIED. Menu taken from public third-party reports, not tested by this project. Billing line 199 is open on business hours only; technical support is 166. Menus change without notice.",
+  "steps": [
+    { "type": "wait", "seconds": 6 },
+    { "type": "press", "keys": "1" },
+    { "type": "input", "field": "id_number", "label": "ID number", "then": "#" },
+    { "type": "press", "keys": "2" },
+    { "type": "press", "keys": "0" }
+  ]
+}
