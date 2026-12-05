@@ -45,12 +45,12 @@ jobs:
       - name: Run unit tests
         run: |
           set -o pipefail
-          ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee gradle-test.log || {
-            # GitHub keeps only ~10 annotations per step: send only real errors,
-            # most specific first (Kotlin compile errors, then test failures, then Gradle's summary).
-            # Fallback that always has content: the last non-empty, non-task lines,
-            # which is where Gradle prints "What went wrong" and compile errors.
-            grep -v -E "^> Task|^\s*$|^BUILD |actionable task" gradle-test.log | tail -n 10 \
+          ./gradlew --no-daemon testDebugUnitTest 2>&1 | tee gradle-test.log || {
+            # GitHub keeps only ~10 annotations per step, so send the error lines only:
+            # Kotlin compile errors ("e:") first, then Gradle's "What went wrong" block,
+            # skipping stack frames.
+            { grep -E "^e: " gradle-test.log | head -6; grep -A6 -E "What went wrong" gradle-test.log; } \
+              | grep -v -E "^\s+at |^\s*\.\.\. [0-9]+ more|^\s*$|^\* Try" | head -10 \
               | sed 's/%/%25/g' | while IFS= read -r l; do echo "::error title=gradle::$l"; done
             echo "lines in log: $(wc -l < gradle-test.log)"
             exit 1
