@@ -48,10 +48,11 @@ jobs:
           ./gradlew --no-daemon --stacktrace testDebugUnitTest 2>&1 | tee gradle-test.log || {
             # GitHub keeps only ~10 annotations per step: send only real errors,
             # most specific first (Kotlin compile errors, then test failures, then Gradle's summary).
-            { grep -E "^e: " gradle-test.log; grep -E "FAILED$|Exception|AssertionError|expected:" gradle-test.log;
-              grep -A3 -E "What went wrong" gradle-test.log; } \
-              | grep -v -E "^> Task" | head -10 | sed 's/%/%25/g' \
-              | while IFS= read -r l; do echo "::error title=gradle::$l"; done
+            # Fallback that always has content: the last non-empty, non-task lines,
+            # which is where Gradle prints "What went wrong" and compile errors.
+            grep -v -E "^> Task|^\s*$|^BUILD |actionable task" gradle-test.log | tail -n 10 \
+              | sed 's/%/%25/g' | while IFS= read -r l; do echo "::error title=gradle::$l"; done
+            echo "lines in log: $(wc -l < gradle-test.log)"
             exit 1
           }
 
