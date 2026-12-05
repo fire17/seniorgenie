@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">SeniorGenie</string>
+
+    <string name="main_intro">Pick a service. SeniorGenie calls it, goes through the phone menu for you, and waits on hold. When a person answers, your phone rings loudly so you can pick up.</string>
+    <string name="service_label">Service</string>
+    <string name="start">Start call</string>
+    <string name="simulate_human">Simulate: a person answered</string>
+    <string name="input_privacy">Kept only in memory for this call. Never saved or sent anywhere.</string>
+    <string name="unverified_warning">UNVERIFIED: this phone menu has not been tested. It may press the wrong keys.</string>
+    <string name="no_services">No services found.</string>
+    <string name="too_many_inputs">This service needs more than one typed value, which this prototype does not support yet.</string>
+    <string name="calling">Calling %1$s…</string>
+    <string name="need_call_permission">SeniorGenie needs the phone permission to place calls.</string>
+    <string name="role_banner">Set SeniorGenie as your phone app (needed to press menu keys)</string>
+
+    <string name="role_title">Make SeniorGenie your phone app</string>
+    <string name="role_explanation">To press menu keys for you during a call, Android requires SeniorGenie to be your default phone app.\n\n• Your normal calls keep working: you can call and answer as usual.\n• SeniorGenie has no internet permission. Nothing about your calls leaves the phone.\n• You can switch back to your old phone app any time in Settings → Apps → Default apps.</string>
+    <string name="role_allow">Continue</string>
+    <string name="role_not_now">Not now</string>
+    <string name="role_open_settings">Open default apps settings</string>
+    <string name="role_unavailable">This phone does not allow changing the default phone app.</string>
+    <string name="role_declined">SeniorGenie is not the phone app yet. You can choose it in Settings → Apps → Default apps → Phone app.</string>
+
+    <string name="dial_title">Keypad</string>
+    <string name="dial_hint">Phone number</string>
+    <string name="dial_call">Call</string>
+
+    <string name="in_call_title">Call</string>
+    <string name="answer">Answer</string>
+    <string name="hang_up">Hang up</string>
+
+    <string name="human_title">A person answered!</string>
+    <string name="human_body">Someone is on the line now. Pick up and talk.</string>
+    <string name="human_go_to_call">Go to the call</string>
+    <string name="human_dismiss">Dismiss</string>
+</resources>

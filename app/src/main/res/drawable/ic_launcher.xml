@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple vector launcher icon: a green circle with a white handset-like bar. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FF1B5E20"
+        android:pathData="M54,4a50,50 0,1 1,0 100a50,50 0,1 1,0 -100z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30,44h48v20h-48z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M30,36h12v36h-12zM66,36h12v36h-12z" />
+</vector>
