@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:labelFor="@+id/own_phone_field"
+            android:text="@string/own_phone_label"
+            android:textSize="20sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/own_phone_help"
+            android:textSize="16sp" />
+
+        <EditText
+            android:id="@+id/own_phone_field"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:importantForAutofill="no"
+            android:inputType="phone"
+            android:maxLength="32"
+            android:minHeight="56dp"
+            android:textSize="24sp" />
+
+        <Button
+            android:id="@+id/save_settings_button"
+            style="@style/BigButton"
+            android:text="@string/save" />
+
+        <TextView
+            android:id="@+id/settings_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:accessibilityLiveRegion="polite"
+            android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/mic_button"
+            style="@style/BigButton"
+            android:layout_marginTop="32dp"
+            android:text="@string/mic_off" />
+    </LinearLayout>
+</ScrollView>

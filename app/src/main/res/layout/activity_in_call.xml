@@ -38,7 +38,7 @@
     <Button
         android:id="@+id/simulate_button"
         style="@style/BigButton"
-        android:text="@string/simulate_human" />
+        android:text="@string/manual_human" />
 
     <Button
         android:id="@+id/hangup_button"

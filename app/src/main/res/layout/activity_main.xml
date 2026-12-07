@@ -16,6 +16,12 @@
             android:text="@string/role_banner"
             android:visibility="gone" />
 
+        <Button
+            android:id="@+id/mic_banner"
+            style="@style/BigButton"
+            android:text="@string/mic_banner"
+            android:visibility="gone" />
+
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -45,6 +51,14 @@
             android:layout_marginTop="8dp"
             android:textColor="@color/warning"
             android:textSize="16sp" />
+
+        <Button
+            android:id="@+id/delete_button"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:minHeight="56dp"
+            android:text="@string/delete_service"
+            android:visibility="gone" />
 
         <TextView
             android:id="@+id/input_label"
@@ -83,6 +97,17 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="12dp"
             android:textSize="18sp" />
+
+        <Button
+            android:id="@+id/add_service_button"
+            style="@style/BigButton"
+            android:layout_marginTop="32dp"
+            android:text="@string/add_service" />
+
+        <Button
+            android:id="@+id/settings_button"
+            style="@style/BigButton"
+            android:text="@string/settings_title" />
 
         <Button
             android:id="@+id/simulate_button"

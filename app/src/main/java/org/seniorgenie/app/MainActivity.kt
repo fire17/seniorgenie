@@ -2,6 +2,7 @@ package org.seniorgenie.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -15,12 +16,16 @@ import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
 import org.seniorgenie.app.call.CallSession
+import org.seniorgenie.app.learn.AddServiceActivity
 import org.seniorgenie.app.script.ScriptException
 import org.seniorgenie.app.script.ScriptPlanner
 import org.seniorgenie.app.script.ServiceDefinition
 import org.seniorgenie.app.script.ServiceRepository
 import org.seniorgenie.app.script.Step
 import org.seniorgenie.app.script.VerificationStatus
+import org.seniorgenie.app.settings.AppSettings
+import org.seniorgenie.app.settings.MicPermissionActivity
+import org.seniorgenie.app.settings.SettingsActivity
 
 /**
  * Main screen: pick a service, type the requested number (e.g. an ID number),
@@ -29,13 +34,15 @@ import org.seniorgenie.app.script.VerificationStatus
  */
 class MainActivity : Activity() {
 
-    private lateinit var services: List<ServiceDefinition>
+    private var services: List<ServiceDefinition> = emptyList()
     private lateinit var spinner: Spinner
     private lateinit var notes: TextView
     private lateinit var inputLabel: TextView
     private lateinit var inputField: EditText
     private lateinit var message: TextView
     private lateinit var roleBanner: Button
+    private lateinit var micBanner: Button
+    private lateinit var deleteButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -47,33 +54,65 @@ class MainActivity : Activity() {
         inputField = findViewById(R.id.input_field)
         message = findViewById(R.id.message)
         roleBanner = findViewById(R.id.role_banner)
+        micBanner = findViewById(R.id.mic_banner)
+        deleteButton = findViewById(R.id.delete_button)
 
         // Keep the typed number out of saved instance state and autofill.
         inputField.isSaveEnabled = false
         inputField.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
 
-        services = ServiceRepository.loadAll(this)
-        spinner.adapter = ArrayAdapter(
-            this,
-            android.R.layout.simple_spinner_dropdown_item,
-            services.map { it.displayName },
-        )
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) =
                 showService(services[position])
 
             override fun onNothingSelected(parent: AdapterView<*>?) {}
         }
-        if (services.isEmpty()) message.setText(R.string.no_services)
-
         roleBanner.setOnClickListener { startActivity(Intent(this, RoleRequestActivity::class.java)) }
+        micBanner.setOnClickListener { startActivity(Intent(this, MicPermissionActivity::class.java)) }
+        deleteButton.setOnClickListener { confirmDelete() }
         findViewById<Button>(R.id.start_button).setOnClickListener { start() }
+        findViewById<Button>(R.id.add_service_button).setOnClickListener {
+            startActivity(Intent(this, AddServiceActivity::class.java))
+        }
+        findViewById<Button>(R.id.settings_button).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
         findViewById<Button>(R.id.simulate_button).setOnClickListener { CallSession.simulateHumanAnswered(this) }
     }
 
     override fun onResume() {
         super.onResume()
         roleBanner.visibility = if (DialerRole.isHeld(this)) View.GONE else View.VISIBLE
+        micBanner.visibility = if (CallSession.canUseMicrophone(this)) View.GONE else View.VISIBLE
+        reloadServices()
+    }
+
+    /** Reloads the list (a service may have been learned or deleted), keeping the selection. */
+    private fun reloadServices(selectId: String? = selected()?.id) {
+        val loaded = ServiceRepository.loadAll(this)
+        if (loaded == services && spinner.adapter != null) return // keep what the user typed
+        services = loaded
+        spinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            services.map { it.displayName },
+        )
+        val index = services.indexOfFirst { it.id == selectId }
+        if (index >= 0) spinner.setSelection(index)
+        if (services.isEmpty()) message.setText(R.string.no_services)
+    }
+
+    private fun confirmDelete() {
+        val service = selected() ?: return
+        if (!ServiceRepository.isUserService(this, service.id)) return
+        AlertDialog.Builder(this)
+            .setMessage(getString(R.string.delete_confirm, service.name))
+            .setPositiveButton(R.string.delete) { _, _ ->
+                ServiceRepository.deleteUser(this, service.id)
+                reloadServices(selectId = null)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
     }
 
     override fun onStop() {
@@ -95,6 +134,7 @@ class MainActivity : Activity() {
         inputLabel.text = input?.label ?: ""
         inputField.text.clear()
         message.text = ""
+        deleteButton.visibility = if (ServiceRepository.isUserService(this, service.id)) View.VISIBLE else View.GONE
     }
 
     private fun start() {
@@ -111,7 +151,16 @@ class MainActivity : Activity() {
             message.setText(R.string.too_many_inputs)
             return
         }
-        val values = firstInput(service)?.let { mapOf(it.field to inputField.text.toString()) } ?: emptyMap()
+        val values = HashMap<String, String>()
+        firstInput(service)?.let { values[it.field] = inputField.text.toString() }
+        if (service.needsOwnPhone) {
+            val own = AppSettings.ownPhone(this)
+            if (own == null) {
+                message.setText(R.string.need_own_phone)
+                return
+            }
+            values[Step.Input.OWN_PHONE] = own
+        }
         val plan = try {
             ScriptPlanner.plan(service.steps, values)
         } catch (e: ScriptException) {

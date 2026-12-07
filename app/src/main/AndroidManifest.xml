@@ -4,9 +4,15 @@
     <!-- Privacy: deliberately NO android.permission.INTERNET. The app works fully offline. -->
     <uses-permission android:name="android.permission.CALL_PHONE" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Only while waiting on hold: the call plays on the speaker and the microphone
+         listens for a person. Audio is analysed on the phone and dropped at once. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <uses-feature
         android:name="android.hardware.telephony"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
         android:required="false" />
 
     <application
@@ -58,6 +64,29 @@
             android:launchMode="singleTask"
             android:showWhenLocked="true"
             android:turnScreenOn="true" />
+
+        <activity
+            android:name=".learn.LearnCallActivity"
+            android:exported="false"
+            android:label="@string/add_service"
+            android:launchMode="singleTask"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true" />
+
+        <activity
+            android:name=".learn.AddServiceActivity"
+            android:exported="false"
+            android:label="@string/add_service" />
+
+        <activity
+            android:name=".settings.SettingsActivity"
+            android:exported="false"
+            android:label="@string/settings_title" />
+
+        <activity
+            android:name=".settings.MicPermissionActivity"
+            android:exported="false"
+            android:label="@string/mic_title" />
 
         <activity
             android:name=".human.HumanAnsweredActivity"
