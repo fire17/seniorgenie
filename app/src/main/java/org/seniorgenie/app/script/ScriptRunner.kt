@@ -12,6 +12,12 @@ fun interface Sleeper {
     fun sleep(millis: Long)
 }
 
+/** Asks the user for a value during the call. Blocking; returns null if the user cancels. */
+fun interface Prompter {
+    @Throws(InterruptedException::class)
+    fun ask(label: String): String?
+}
+
 /** Tone length and the pause after each tone. Most IVRs accept 100-300 ms tones. */
 data class DtmfTiming(val toneMillis: Long = 200, val gapMillis: Long = 250)
 
@@ -23,6 +29,7 @@ class ScriptRunner(
     private val sink: DtmfSink,
     private val sleeper: Sleeper = Sleeper { Thread.sleep(it) },
     private val timing: DtmfTiming = DtmfTiming(),
+    private val prompter: Prompter = Prompter { null },
 ) {
     enum class Result { COMPLETED, CANCELLED }
 
@@ -58,6 +65,13 @@ class ScriptRunner(
                 when (action) {
                     is Action.Pause -> sleeper.sleep(action.millis)
                     is Action.Key -> sendKey(action.key)
+                    is Action.Ask -> {
+                        // A cancelled or invalid answer stops the script: guessing would press wrong keys.
+                        val value = prompter.ask(action.label)?.trim()
+                        if (value.isNullOrEmpty() || !ScriptPlanner.isValidValue(value)) return Result.CANCELLED
+                        if (cancelled) return Result.CANCELLED
+                        value.forEach { sendKey(it) }
+                    }
                 }
             }
         }

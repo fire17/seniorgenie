@@ -109,4 +109,41 @@ class ServiceParserTest {
             parsed,
         )
     }
+
+    @Test
+    fun parsesSpecialInputFields() {
+        val def = ServiceParser.parse(
+            service(
+                """[{"type":"input","field":"id_number","label":"ID number","then":"#"},
+                   {"type":"input","field":"own_phone","label":"Phone number","then":"#"},
+                   {"type":"input","field":"sms_code","label":"SMS code","then":"*"}]"""
+            )
+        )
+        val (id, phone, sms) = def.steps.map { it as Step.Input }
+        assertEquals(Step.Input.Source.TYPED_BEFORE_CALL, id.source)
+        assertEquals(Step.Input.Source.SAVED_SETTING, phone.source)
+        assertEquals(Step.Input.Source.DURING_CALL, sms.source)
+        assertEquals("*", sms.then)
+        // Only the ID number is typed on the main screen.
+        assertEquals(listOf("id_number"), def.inputs.map { it.field })
+        assertTrue(def.needsOwnPhone)
+    }
+
+    @Test
+    fun specialFieldsWithoutThenAreAllowed() {
+        val def = ServiceParser.parse(service("""[{"type":"input","field":"sms_code","label":"Code"}]"""))
+        assertEquals(listOf(Step.Input("sms_code", "Code", "")), def.steps)
+        assertEquals(emptyList<Step.Input>(), def.inputs)
+        assertEquals(false, def.needsOwnPhone)
+    }
+
+    @Test
+    fun rejectsBadSpecialInputs() {
+        assertThrows(ScriptException::class.java) {
+            ServiceParser.parse(service("""[{"type":"input","field":"sms_code","then":"#"}]""")) // no label
+        }
+        assertThrows(ScriptException::class.java) {
+            ServiceParser.parse(service("""[{"type":"input","field":"Own-Phone","label":"P"}]"""))
+        }
+    }
 }

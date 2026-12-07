@@ -117,4 +117,42 @@ class ScriptRunnerTest {
         assertTrue(Thread.interrupted()) // clears the flag for other tests
         assertFalse(Thread.currentThread().isInterrupted)
     }
+
+    private val specialSteps = listOf(
+        Step.Input("own_phone", "Phone number", "#"),
+        Step.Wait(1000),
+        Step.Input("sms_code", "SMS code", "#"),
+    )
+
+    @Test
+    fun ownPhoneComesFromInputsAndSmsCodeIsAskedDuringTheCall() {
+        val plan = ScriptPlanner.plan(specialSteps, mapOf("own_phone" to "123456"))
+        assertEquals(Action.Ask("SMS code"), plan[2].actions.first())
+        assertEquals(Action.Key('#'), plan[2].actions.last())
+        assertEquals("Waiting for you to type the SMS code then #", plan[2].label)
+
+        val rec = Recorder()
+        val asked = mutableListOf<String>()
+        val runner = ScriptRunner(rec, rec, prompter = Prompter { label -> asked += label; " 98765 " })
+        assertEquals(ScriptRunner.Result.COMPLETED, runner.run(plan))
+        assertEquals(listOf("SMS code"), asked)
+        assertEquals("123456#98765#", rec.keys())
+        assertTrue(plan.none { it.label.contains("123456") })
+    }
+
+    @Test
+    fun ownPhoneIsRequired() {
+        assertThrows(ScriptException::class.java) { ScriptPlanner.plan(specialSteps, emptyMap()) }
+    }
+
+    @Test
+    fun cancelledOrInvalidCodeStopsTheScript() {
+        val plan = ScriptPlanner.plan(specialSteps, mapOf("own_phone" to "1"))
+        for (answer in listOf(null, "", "12a", "1".repeat(ScriptPlanner.MAX_INPUT_LENGTH + 1))) {
+            val rec = Recorder()
+            val result = ScriptRunner(rec, rec, prompter = Prompter { answer }).run(plan)
+            assertEquals("answer $answer", ScriptRunner.Result.CANCELLED, result)
+            assertEquals("1#", rec.keys())
+        }
+    }
 }

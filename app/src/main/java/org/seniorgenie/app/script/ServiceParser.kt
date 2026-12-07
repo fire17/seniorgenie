@@ -11,6 +11,10 @@ package org.seniorgenie.app.script
  *     {"type": "input", "field": "id_number", "label": "ID number", "then": "#"}
  *   ]
  * }
+ *
+ * Special input fields: "own_phone" sends the number saved in Settings, and
+ * "sms_code" asks the user to type a code during the call. Any other field is
+ * typed on the main screen before the call.
  */
 object ServiceParser {
 
@@ -18,6 +22,10 @@ object ServiceParser {
     private val DTMF_KEYS = Regex("^[0-9*#]+$")
     private val PHONE_NUMBER = Regex("^\\+?[0-9*#]{2,20}$")
     private val IDENTIFIER = Regex("^[a-z][a-z0-9_]{0,31}$")
+
+    fun isValidNumber(number: String): Boolean = PHONE_NUMBER.matches(number)
+
+    fun isValidId(id: String): Boolean = IDENTIFIER.matches(id)
 
     fun parse(json: String): ServiceDefinition {
         val root = MiniJson.parse(json) as? Map<*, *>
