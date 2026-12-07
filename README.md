@@ -5,6 +5,10 @@ Start, and SeniorGenie places the call, presses the phone-menu keys for you,
 then stays on hold. When a person answers, the phone rings and vibrates
 with a big full-screen alert so you can pick up.
 
+**0.2.1 is a diagnostic build.** It shows on the call screen exactly what
+the microphone hears while waiting for a person, so one test call can tell
+why detection did or did not work. See [Diagnostic build](#diagnostic-build-021).
+
 New in 0.2.0:
 
 - **Hears when a person answers** (on the phone, no internet). See
@@ -116,6 +120,31 @@ Still to check on real phones: that the speaker route works on each model,
 that the microphone hears the call while it is on the speaker (some phones
 mute or clean it), and the thresholds on real hold music.
 
+## Diagnostic build (0.2.1)
+
+On a real phone and a real call, the detector did not fire when a person
+answered, and the screen gave no feedback. A likely cause is that Android
+gives other apps a muted microphone during a call. 0.2.1 makes this visible:
+
+- **Live meter** on the call screen while listening: the current class
+  (SILENCE, MUSIC, SPEECH, TONE), the level in dBFS (number and bar) and
+  the peak, updated about 4 times a second.
+- **Mic problems are shown on screen** in red, not only in the system log:
+  buffer-size errors, a recorder that does not start, read error codes, and
+  "mic is returning digital silence" when every sample is zero for over 3 s.
+- **Audio source fallback**: tries `VOICE_COMMUNICATION`,
+  `VOICE_RECOGNITION`, `MIC`, `CAMCORDER`, then `UNPROCESSED` (if the phone
+  supports it). Each is opened and read for 1 s; the first one that is not
+  all zeros is kept. The screen shows which source won.
+- **Listening log**: the last 60 lines (time, source, class, level). After
+  the call the screen stays open with the log and a **Copy** button. It is
+  kept in memory only, cleared when the next call starts, and contains no
+  audio.
+- **Less strict detector**: besides the normal rule (hold, then about
+  2.5 s of speech), it also fires on 1.5 s of unbroken speech at any time
+  after the menu is done. Both thresholds are in
+  `HumanAnswerDetector.Config`; `DIAGNOSTIC_MODE` switches the extra rule.
+
 ## Learn mode
 
 **Add a service** asks for a name and a number. **Learn by calling** places
@@ -169,6 +198,8 @@ dependencies; the UI uses plain framework Views.
   waiting on hold after the menu is done, and stops when a person answers
   or the call ends. The sound is analysed in small pieces and dropped at
   once: nothing is recorded, stored or sent.
+- The 0.2.1 listening log holds only times, source names, sound classes
+  and levels, in memory, and is cleared on the next call.
 - SMS codes are typed by you during the call, sent to the menu, and
   forgotten. The app cannot read your messages.
 - Your own phone number (if you save it in Settings) and learned routes are

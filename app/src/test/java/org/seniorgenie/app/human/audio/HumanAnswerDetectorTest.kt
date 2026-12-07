@@ -120,4 +120,54 @@ class HumanAnswerDetectorTest {
         d.acceptSamples(Signals.speechLike(2.0))
         assertEquals(HumanAnswerDetector.State.IDLE, d.state)
     }
+
+    private fun lenient(): Pair<HumanAnswerDetector, Capture> {
+        val d = HumanAnswerDetector(config.copy(lenient = true, lenientSpeechSeconds = 1.5))
+        val c = Capture()
+        d.start { conf ->
+            c.calls++
+            c.confidence = conf
+        }
+        return d to c
+    }
+
+    @Test
+    fun lenientFiresOnUnbrokenSpeechWithoutHold() {
+        val (d, c) = lenient()
+        d.feed(SoundClass.SPEECH)
+        assertEquals(0, c.calls)
+        d.feed(SoundClass.SPEECH) // 2 windows = 1.92 s >= 1.5 s
+        assertEquals(1, c.calls)
+        assertEquals(HumanAnswerDetector.State.FIRED, d.state)
+    }
+
+    @Test
+    fun lenientNeedsUnbrokenSpeech() {
+        val (d, c) = lenient()
+        repeat(5) { d.feed(SoundClass.SPEECH, SoundClass.MUSIC) }
+        assertEquals(0, c.calls)
+    }
+
+    @Test
+    fun strictDefaultIgnoresShortSpeechWithoutHold() {
+        val (d, c) = started()
+        d.feed(SoundClass.SPEECH, SoundClass.SPEECH, SoundClass.SPEECH)
+        assertEquals(0, c.calls)
+    }
+
+    @Test
+    fun appConfigFollowsDiagnosticMode() {
+        assertEquals(HumanAnswerDetector.DIAGNOSTIC_MODE, HumanAnswerDetector.appConfig().lenient)
+        assertEquals(1.5, HumanAnswerDetector.appConfig().lenientSpeechSeconds, 0.0)
+    }
+
+    @Test
+    fun windowCallbackSeesEveryClass() {
+        val seen = mutableListOf<SoundClass>()
+        val d = HumanAnswerDetector(config, onWindowClassified = { seen += it })
+        d.start { }
+        d.acceptSamples(Signals.silence(3.0))
+        assertEquals(3, seen.size)
+        assertTrue(seen.all { it == SoundClass.SILENCE })
+    }
 }

@@ -31,6 +31,14 @@
     <string name="in_call_title">Call</string>
     <string name="answer">Answer</string>
     <string name="hang_up">Hang up</string>
+    <string name="listening_log">Listening log (no audio is saved)</string>
+    <string name="copy_log">Copy listening log</string>
+    <string name="log_copied">Listening log copied.</string>
+    <string name="close">Close</string>
+    <string name="show_last_log">Show the last listening log</string>
+    <string name="meter_waiting">Class: waiting for the first second…</string>
+    <string name="meter_class">Class: %1$s</string>
+    <string name="meter_level">%1$s | level %2$s | peak %3$s</string>
 
     <string name="human_title">A person answered!</string>
     <string name="human_body">Someone is on the line now. Pick up and talk.</string>

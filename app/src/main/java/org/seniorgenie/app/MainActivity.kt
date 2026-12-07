@@ -16,6 +16,7 @@ import android.widget.EditText
 import android.widget.Spinner
 import android.widget.TextView
 import org.seniorgenie.app.call.CallSession
+import org.seniorgenie.app.call.InCallActivity
 import org.seniorgenie.app.learn.AddServiceActivity
 import org.seniorgenie.app.script.ScriptException
 import org.seniorgenie.app.script.ScriptPlanner
@@ -78,12 +79,15 @@ class MainActivity : Activity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         findViewById<Button>(R.id.simulate_button).setOnClickListener { CallSession.simulateHumanAnswered(this) }
+        findViewById<Button>(R.id.last_log_button).setOnClickListener { startActivity(InCallActivity.intent(this)) }
     }
 
     override fun onResume() {
         super.onResume()
         roleBanner.visibility = if (DialerRole.isHeld(this)) View.GONE else View.VISIBLE
         micBanner.visibility = if (CallSession.canUseMicrophone(this)) View.GONE else View.VISIBLE
+        findViewById<Button>(R.id.last_log_button).visibility =
+            if (CallSession.call == null && CallSession.hasLog()) View.VISIBLE else View.GONE
         reloadServices()
     }
 

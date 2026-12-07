@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -13,6 +14,7 @@ import android.telecom.CallAudioState
 import android.telecom.InCallService
 import org.seniorgenie.app.human.HumanAnsweredActivity
 import org.seniorgenie.app.human.HumanDetector
+import org.seniorgenie.app.human.ListeningLog
 import org.seniorgenie.app.human.ManualHumanDetector
 import org.seniorgenie.app.human.MicHoldListener
 import org.seniorgenie.app.learn.LearnCallActivity
@@ -83,7 +85,69 @@ object CallSession {
 
     /** Used when the microphone is not allowed: only the "Simulate" button triggers the alert. */
     private val manualDetector = ManualHumanDetector()
-    private val micDetector = MicHoldListener()
+    private var micDetector: MicHoldListener? = null
+
+    // Diagnostics (memory only, no audio): meter, mic status and the listening log.
+    private const val LOG_LINES = 60
+
+    /** Latest meter reading while listening, or null. */
+    var meter: MicHoldListener.Reading? = null
+        private set
+
+    /** Mic source / failure line shown under the status, or null. */
+    var micStatus: String? = null
+        private set
+
+    /** True when [micStatus] describes a failure. */
+    var micProblem = false
+        private set
+
+    private val listeningLog = ListeningLog(LOG_LINES)
+
+    /** Increases whenever the listening log changes. */
+    var logVersion = 0
+        private set
+
+    fun logText(): String = listeningLog.text()
+
+    fun hasLog(): Boolean = !listeningLog.isEmpty()
+
+    private val micMonitor = object : MicHoldListener.Monitor {
+        override fun onStatus(text: String, problem: Boolean) {
+            main.post {
+                if (!listening) return@post
+                micStatus = text
+                micProblem = problem
+                notifyChanged()
+            }
+        }
+
+        override fun onMeter(reading: MicHoldListener.Reading) {
+            main.post {
+                if (!listening) return@post
+                meter = reading
+                notifyChanged()
+            }
+        }
+
+        override fun onLog(line: String) {
+            main.post { addLog(line) }
+        }
+    }
+
+    private fun addLog(line: String) {
+        listeningLog.add(line)
+        logVersion++
+        notifyChanged()
+    }
+
+    private fun clearDiagnostics() {
+        listeningLog.clear()
+        logVersion++
+        meter = null
+        micStatus = null
+        micProblem = false
+    }
 
     private class Pending(val number: String, val serviceName: String, val plan: List<PlannedStep>, val learn: Boolean)
 
@@ -128,6 +192,7 @@ object CallSession {
         call = newCall
         newCall.registerCallback(callCallback)
         connectedAt = null
+        clearDiagnostics()
 
         val p = pending
         pending = null
@@ -256,9 +321,16 @@ object CallSession {
             switchToSpeaker()
             listening = true
             status = "Menu done. Listening on speaker for a person..."
-            micDetector.start(onDetected)
+            micStatus = "Mic: starting..."
+            micProblem = false
+            val mic = MicHoldListener(micMonitor, unprocessedSupported(ctx))
+            micDetector = mic
+            mic.start(onDetected)
         } else {
             status = "Menu done. Waiting on hold. Tap the button when a person answers."
+            micStatus = if (ctx != null && !canUseMicrophone(ctx)) "Mic: not allowed (manual button only)" else null
+            micProblem = micStatus != null
+            micStatus?.let { addLog(it) }
             manualDetector.start(onDetected)
         }
     }
@@ -269,9 +341,16 @@ object CallSession {
         showHumanAlert()
     }
 
+    private fun unprocessedSupported(ctx: Context): Boolean {
+        val am = ctx.getSystemService(AudioManager::class.java) ?: return false
+        return am.getProperty(AudioManager.PROPERTY_SUPPORT_AUDIO_SOURCE_UNPROCESSED) == "true"
+    }
+
     private fun stopHumanDetection(restoreRoute: Boolean) {
         manualDetector.stop()
-        micDetector.stop()
+        micDetector?.stop()
+        micDetector = null
+        meter = null
         if (listening && restoreRoute) restoreAudioRoute()
         listening = false
         routeBeforeSpeaker = null

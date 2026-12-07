@@ -110,6 +110,12 @@
             android:text="@string/settings_title" />
 
         <Button
+            android:id="@+id/last_log_button"
+            style="@style/BigButton"
+            android:text="@string/show_last_log"
+            android:visibility="gone" />
+
+        <Button
             android:id="@+id/simulate_button"
             style="@style/BigButton"
             android:layout_marginTop="32dp"
