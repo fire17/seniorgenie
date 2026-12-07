@@ -3,11 +3,11 @@ package org.seniorgenie.app.human
 /**
  * Decides when a live person (not hold music or a recording) has come on the line.
  *
- * STUB. Planned real implementations, all on-device:
- *  - voice-activity detection combined with a music / speech classifier,
- *  - silence and speech timing heuristics (hold loops repeat, people pause),
- *  - optional on-device speech-to-text matching typical greetings.
- * Note: third-party apps cannot always read call audio; this must be tested per device.
+ * Implementations, all on-device:
+ *  - [MicHoldListener]: speakerphone plus microphone, analysed by
+ *    audio.HumanAnswerDetector (music / speech classifier and timing rules),
+ *  - [ManualHumanDetector]: the user taps a button (no microphone permission).
+ * Note: apps cannot read call audio directly; the speaker workaround must be tested per device.
  */
 interface HumanDetector {
 
@@ -23,7 +23,7 @@ interface HumanDetector {
     fun stop()
 }
 
-/** Placeholder: detects nothing by itself; the "Simulate" button calls [trigger]. */
+/** Detects nothing by itself; a button calls [trigger]. */
 class ManualHumanDetector : HumanDetector {
     @Volatile
     private var listener: HumanDetector.Listener? = null
