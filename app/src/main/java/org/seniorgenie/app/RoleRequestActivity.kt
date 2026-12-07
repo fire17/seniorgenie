@@ -3,6 +3,7 @@ package org.seniorgenie.app
 import android.app.Activity
 import android.app.role.RoleManager
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
@@ -48,9 +49,21 @@ class RoleRequestActivity : Activity() {
             setResult(RESULT_OK)
             finish()
         } else {
-            // Some phones stop showing the prompt after it was declined twice.
+            // Android 13+ blocks a sideloaded app (not installed from a store) from
+            // taking the phone-app role until the user allows "restricted settings"
+            // from the app's own info page. Explain that and open that page; keep
+            // the default-apps screen as a second option.
             result.setText(R.string.role_declined)
             findViewById<Button>(R.id.role_allow_button).apply {
+                setText(R.string.role_open_app_info)
+                setOnClickListener {
+                    startActivity(
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                            .setData(Uri.fromParts("package", packageName, null))
+                    )
+                }
+            }
+            findViewById<Button>(R.id.role_not_now_button).apply {
                 setText(R.string.role_open_settings)
                 setOnClickListener { startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
             }

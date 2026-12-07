@@ -20,7 +20,8 @@
     <string name="role_not_now">Not now</string>
     <string name="role_open_settings">Open default apps settings</string>
     <string name="role_unavailable">This phone does not allow changing the default phone app.</string>
-    <string name="role_declined">SeniorGenie is not the phone app yet. You can choose it in Settings → Apps → Default apps → Phone app.</string>
+    <string name="role_declined">SeniorGenie is not the phone app yet.\n\nIf Android said the app was \"denied access\", it is because SeniorGenie was installed from a file, not from a store. To allow it:\n1. Tap \"Open app info\" below.\n2. Tap the ⋮ menu at the top right.\n3. Choose \"Allow restricted settings\" and confirm.\n4. Come back here and tap Continue again.\n\nOr choose SeniorGenie in Settings → Apps → Default apps → Phone app.</string>
+    <string name="role_open_app_info">Open app info</string>
 
     <string name="dial_title">Keypad</string>
     <string name="dial_hint">Phone number</string>
