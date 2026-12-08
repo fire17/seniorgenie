@@ -38,6 +38,8 @@ import kotlin.math.max
 class MicHoldListener(
     private val monitor: Monitor,
     private val unprocessedSupported: Boolean = false,
+    /** True when [HoldHelperService] is on: VOICE_RECOGNITION is then allowed during a call. */
+    private val helperOn: Boolean = false,
     private val config: HumanAnswerDetector.Config = HumanAnswerDetector.appConfig(),
 ) : HumanDetector {
 
@@ -87,7 +89,9 @@ class MicHoldListener(
     }
 
     private fun candidates(): List<String> {
-        val list = mutableListOf("VOICE_COMMUNICATION", "VOICE_RECOGNITION", "MIC", "CAMCORDER")
+        // With the hold helper on, Android lets VOICE_RECOGNITION hear during a call, so try it first.
+        val list = if (helperOn) mutableListOf("VOICE_RECOGNITION", "VOICE_COMMUNICATION", "MIC", "CAMCORDER")
+        else mutableListOf("VOICE_COMMUNICATION", "VOICE_RECOGNITION", "MIC", "CAMCORDER")
         if (unprocessedSupported) list += "UNPROCESSED"
         return list
     }
@@ -154,7 +158,8 @@ class MicHoldListener(
             sumSq += MicLevels.sumOfSquares(buffer, n)
             total += n
         }
-        log(name, "probe 1 s: ${MicLevels.format(MicLevels.dbfs(sumSq, total))}" + if (silent) " (all zero)" else "")
+        log(name, "probe 1 s: ${MicLevels.format(MicLevels.dbfs(sumSq, total))}" + (if (silent) " (all zero)" else "") +
+            silencedText(record))
         return SourceProbe(record, silent = silent)
     }
 
@@ -186,7 +191,7 @@ class MicHoldListener(
         } else {
             monitor.onStatus("Mic source: $source (sound OK)", problem = false)
         }
-        log(source, "listening")
+        log(source, "listening (hold helper ${if (helperOn) "ON" else "OFF"})")
 
         // Window accumulators (one window is about 1 s) and meter accumulators (about 250 ms).
         var lastClass: SoundClass? = null
@@ -249,6 +254,17 @@ class MicHoldListener(
             release(record)
             log(source, "stopped")
         }
+    }
+
+    /** Whether Android itself says it is muting this recorder (API 29+). */
+    private fun silencedText(record: AudioRecord): String = try {
+        when (record.activeRecordingConfiguration?.isClientSilenced) {
+            true -> ", Android says: SILENCED"
+            false -> ", Android says: not silenced"
+            null -> ""
+        }
+    } catch (e: Exception) {
+        ""
     }
 
     private companion object {

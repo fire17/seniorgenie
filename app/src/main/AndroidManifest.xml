@@ -112,5 +112,20 @@
                 <action android:name="android.telecom.InCallService" />
             </intent-filter>
         </service>
+
+        <!-- Sideload test only: lets the app keep hearing the speaker during a call
+             (Android silences the microphone for normal apps). Reads nothing on screen. -->
+        <service
+            android:name=".human.HoldHelperService"
+            android:exported="false"
+            android:label="@string/a11y_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/hold_helper_service" />
+        </service>
     </application>
 </manifest>

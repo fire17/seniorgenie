@@ -52,5 +52,18 @@
             style="@style/BigButton"
             android:layout_marginTop="32dp"
             android:text="@string/mic_off" />
+
+        <Button
+            android:id="@+id/a11y_button"
+            style="@style/BigButton"
+            android:layout_marginTop="16dp"
+            android:text="@string/a11y_off" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/a11y_steps"
+            android:textSize="16sp" />
     </LinearLayout>
 </ScrollView>

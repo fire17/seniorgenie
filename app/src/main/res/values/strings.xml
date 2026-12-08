@@ -60,6 +60,12 @@
     <string name="mic_on">Listening for a person: ON</string>
     <string name="mic_off">Listening for a person: OFF (tap to turn on)</string>
 
+    <string name="a11y_label">SeniorGenie hold helper</string>
+    <string name="a11y_summary">Lets SeniorGenie hear the speaker while you wait on hold.</string>
+    <string name="a11y_description">Android mutes the microphone for apps during a phone call. Turning this on lets SeniorGenie keep listening to the speaker while you wait on hold, so it can ring when a person answers. It does not read your screen. Sound is checked on this phone and thrown away at once; nothing is recorded or sent.</string>
+    <string name="a11y_on">Hold helper: ON</string>
+    <string name="a11y_off">Hold helper: OFF (tap to turn on)</string>
+    <string name="a11y_steps">To turn it on: Accessibility, then Installed apps, then \"SeniorGenie hold helper\". If it is greyed out: open App info, tap ⋮ (top right), then \"Allow restricted settings\", and try again.</string>
     <string name="mic_banner">Let SeniorGenie hear when a person answers</string>
     <string name="mic_title">Hear when a person answers</string>
     <string name="mic_explanation">While you wait on hold, SeniorGenie can listen for a real person and ring loudly when one answers.\n\n• Android does not let apps hear a call directly, so SeniorGenie turns on the speaker and listens with the microphone, only while you are on hold.\n• The sound is checked on this phone and thrown away at once. Nothing is recorded, saved or sent. The app has no internet permission.\n• Without this, you can still tap \"A person answered\" yourself.</string>

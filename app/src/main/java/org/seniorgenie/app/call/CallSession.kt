@@ -12,6 +12,7 @@ import android.os.SystemClock
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
+import org.seniorgenie.app.human.HoldHelperService
 import org.seniorgenie.app.human.HumanAnsweredActivity
 import org.seniorgenie.app.human.HumanDetector
 import org.seniorgenie.app.human.ListeningLog
@@ -149,6 +150,21 @@ object CallSession {
         micProblem = false
     }
 
+    private var lastDetails: String? = null
+
+    private val clock = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+
+    private fun stamp(text: String) = "${clock.format(java.util.Date())} $text"
+
+    /** Keys of [extras], plus values for audio-codec keys only. */
+    private fun extrasSummary(extras: android.os.Bundle?): String {
+        if (extras == null || extras.isEmpty) return "{}"
+        return extras.keySet().sorted().joinToString(",", "{", "}") { key ->
+            @Suppress("DEPRECATION")
+            if (key.contains("CODEC", ignoreCase = true)) "$key=${extras.get(key)}" else key
+        }
+    }
+
     private class Pending(val number: String, val serviceName: String, val plan: List<PlannedStep>, val learn: Boolean)
 
     fun addListener(l: Listener) {
@@ -177,7 +193,23 @@ object CallSession {
 
     private val callCallback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
+            if (call == this@CallSession.call) addLog(stamp("call state ${describe(state)}"))
             onCallStateChanged(call, state)
+        }
+
+        // Experiment: does anything in the call change when a person picks up?
+        // Only event names and extra keys are logged, never numbers.
+        override fun onConnectionEvent(call: Call, event: String, extras: android.os.Bundle?) {
+            if (call == this@CallSession.call) addLog(stamp("call event $event ${extrasSummary(extras)}"))
+        }
+
+        override fun onDetailsChanged(call: Call, details: Call.Details) {
+            if (call != this@CallSession.call) return
+            val summary = "caps=${details.callCapabilities} props=${details.callProperties} ${extrasSummary(details.extras)}"
+            if (summary != lastDetails) {
+                lastDetails = summary
+                addLog(stamp("call details $summary"))
+            }
         }
     }
 
@@ -192,6 +224,7 @@ object CallSession {
         call = newCall
         newCall.registerCallback(callCallback)
         connectedAt = null
+        lastDetails = null
         clearDiagnostics()
 
         val p = pending
@@ -323,7 +356,9 @@ object CallSession {
             status = "Menu done. Listening on speaker for a person..."
             micStatus = "Mic: starting..."
             micProblem = false
-            val mic = MicHoldListener(micMonitor, unprocessedSupported(ctx))
+            val helper = HoldHelperService.isEnabled(ctx)
+            addLog("hold helper: ${if (helper) "on" else "off"}${if (HoldHelperService.running) " (running)" else ""}")
+            val mic = MicHoldListener(micMonitor, unprocessedSupported(ctx), helperOn = helper)
             micDetector = mic
             mic.start(onDetected)
         } else {
