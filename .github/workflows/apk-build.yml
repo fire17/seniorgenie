@@ -1,0 +1,62 @@
+name: APK build
+
+on:
+  push:
+    branches: ["**"]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: gradle/actions/wrapper-validation@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+
+      # This workflow never runs, waits for, or queries the separate unit-test run.
+      - name: Build debug APK independently
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Collect APK and provenance
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/seniorgenie-debug.apk
+          sha256sum out/seniorgenie-debug.apk > out/seniorgenie-debug.apk.sha256
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          provenance = {
+              "source_sha": os.environ["GITHUB_SHA"],
+              "ref": os.environ["GITHUB_REF"],
+              "run_id": os.environ["GITHUB_RUN_ID"],
+              "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+              "run_url": f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+              "artifact_kind": "debug prototype",
+              "tests": "not run in this workflow; inspect the separate test run for this source SHA",
+              "device_validation": "not performed by this workflow",
+          }
+          Path("out/build-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
+          PY
+          {
+            echo "### Debug APK built independently"
+            echo "Source: $GITHUB_SHA"
+            echo "Tests are a separate workflow and do not gate this artifact."
+            echo "Compilation is not real-device or feature-completeness validation."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seniorgenie-debug-apk-${{ github.sha }}-${{ github.run_id }}
+          path: out/
+          if-no-files-found: error

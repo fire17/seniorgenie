@@ -1,11 +1,10 @@
-name: Android CI
+# Preserve the existing tested version-tag publication path.
+# Normal APK production and tests now run independently in apk-build.yml/unit-tests.yml.
+name: Legacy tag release
 
 on:
   push:
-    branches: ["**"]
     tags: ["v*"]
-  pull_request:
-  workflow_dispatch:
 
 permissions:
   contents: read

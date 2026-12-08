@@ -2,7 +2,6 @@ package org.seniorgenie.app.call
 
 import android.Manifest
 import android.content.Context
-import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Build
@@ -18,6 +17,8 @@ import org.seniorgenie.app.human.HumanDetector
 import org.seniorgenie.app.human.ListeningLog
 import org.seniorgenie.app.human.ManualHumanDetector
 import org.seniorgenie.app.human.MicHoldListener
+import org.seniorgenie.app.human.audio.CallMonitor
+import org.seniorgenie.app.human.audio.SoundClass
 import org.seniorgenie.app.learn.LearnCallActivity
 import org.seniorgenie.app.script.PlannedStep
 import org.seniorgenie.app.script.Prompter
@@ -113,26 +114,93 @@ object CallSession {
 
     fun hasLog(): Boolean = !listeningLog.isEmpty()
 
-    private val micMonitor = object : MicHoldListener.Monitor {
+    private val callMonitor = CallMonitor()
+    val monitorSnapshot: CallMonitor.Snapshot get() = callMonitor.snapshot
+
+    /** Read on main before starting external work; null when there is no live session. */
+    val monitorSessionId: Long?
+        get() = if (call != null && monitorSnapshot.state != CallMonitor.State.ENDED) {
+            monitorSnapshot.sessionId
+        } else null
+
+    private var monitorStartedAtMs = 0L
+    private var monitorSourceAtMs = 0L
+    private var monitorAcceptedAtMs = 0L
+    private var semanticAtMs: Long? = null
+    private var listeningToken: Any? = null
+
+    val semanticObservations = SemanticObservationSink { sessionId, atMs, signal ->
+        main.post {
+            if (sessionId != monitorSessionId || atMs < monitorStartedAtMs ||
+                atMs > SystemClock.elapsedRealtime() || atMs < monitorSourceAtMs ||
+                semanticAtMs?.let { atMs <= it } == true) return@post
+            semanticAtMs = atMs
+            val observation = when (signal) {
+                SemanticSignal.MUSIC -> CallMonitor.Signal.MUSIC
+                SemanticSignal.SPEECH -> CallMonitor.Signal.SPEECH
+                SemanticSignal.ANNOUNCEMENT -> CallMonitor.Signal.ANNOUNCEMENT
+                SemanticSignal.HUMAN_CANDIDATE -> CallMonitor.Signal.HUMAN_CANDIDATE
+                SemanticSignal.UNKNOWN -> CallMonitor.Signal.UNKNOWN
+            }
+            observe(observation, CallMonitor.Provenance.SEMANTIC_ENGINE, atMs)
+        }
+    }
+
+    /** Main-thread adapter: preserve stale rejection while advancing same-ms timestamps. */
+    private fun observe(
+        signal: CallMonitor.Signal,
+        provenance: CallMonitor.Provenance = CallMonitor.Provenance.SYSTEM,
+        atMs: Long = SystemClock.elapsedRealtime(),
+    ) {
+        val sessionId = monitorSessionId ?: return
+        if (atMs < monitorStartedAtMs || atMs < monitorSourceAtMs) return
+        monitorSourceAtMs = atMs
+        monitorAcceptedAtMs = maxOf(atMs, monitorAcceptedAtMs + 1)
+        if (callMonitor.accept(CallMonitor.Observation(sessionId, monitorAcceptedAtMs, provenance, signal)) != null) {
+            notifyChanged()
+        }
+    }
+
+    private fun validListeningSession(sessionId: Long, token: Any) =
+        sessionId == monitorSessionId && listeningToken === token
+
+    private fun micMonitor(sessionId: Long, token: Any) = object : MicHoldListener.Monitor {
         override fun onStatus(text: String, problem: Boolean) {
+            val atMs = SystemClock.elapsedRealtime()
             main.post {
-                if (!listening) return@post
+                if (!validListeningSession(sessionId, token)) return@post
                 micStatus = text
                 micProblem = problem
+                if (problem) observe(CallMonitor.Signal.UNKNOWN, CallMonitor.Provenance.LOCAL_ACOUSTIC, atMs)
                 notifyChanged()
             }
         }
 
         override fun onMeter(reading: MicHoldListener.Reading) {
             main.post {
-                if (!listening) return@post
+                if (!validListeningSession(sessionId, token)) return@post
                 meter = reading
                 notifyChanged()
             }
         }
 
+        override fun onSoundClassified(sound: SoundClass) {
+            val atMs = SystemClock.elapsedRealtime()
+            main.post {
+                if (!validListeningSession(sessionId, token)) return@post
+                val signal = when (sound) {
+                    SoundClass.MUSIC -> CallMonitor.Signal.MUSIC
+                    SoundClass.SPEECH -> CallMonitor.Signal.SPEECH
+                    SoundClass.SILENCE, SoundClass.TONE -> CallMonitor.Signal.UNKNOWN
+                }
+                observe(signal, CallMonitor.Provenance.LOCAL_ACOUSTIC, atMs)
+            }
+        }
+
         override fun onLog(line: String) {
-            main.post { addLog(line) }
+            main.post {
+                if (validListeningSession(sessionId, token)) addLog(line)
+            }
         }
     }
 
@@ -221,8 +289,15 @@ object CallSession {
             context.startActivity(InCallActivity.intent(context))
             return
         }
+        if (call === newCall) return
+        stopHumanDetection(restoreRoute = false)
         call = newCall
-        newCall.registerCallback(callCallback)
+        monitorStartedAtMs = SystemClock.elapsedRealtime()
+        monitorSourceAtMs = monitorStartedAtMs
+        monitorAcceptedAtMs = monitorStartedAtMs
+        semanticAtMs = null
+        callMonitor.reset(monitorStartedAtMs)
+        newCall.registerCallback(callCallback, main)
         connectedAt = null
         lastDetails = null
         clearDiagnostics()
@@ -256,6 +331,7 @@ object CallSession {
     fun onCallRemoved(removed: Call) {
         removed.unregisterCallback(callCallback)
         if (removed != call) return
+        observe(CallMonitor.Signal.END)
         stopScript()
         stopHumanDetection(restoreRoute = false)
         endLearning()
@@ -275,19 +351,23 @@ object CallSession {
             attachedPlan = null // run once
             startScript(c, plan)
         } else if (state == Call.STATE_DISCONNECTED) {
+            observe(CallMonitor.Signal.END)
             stopScript()
+            stopHumanDetection(restoreRoute = false)
         }
         if (!scriptRunning && !listening) status = describe(state)
         notifyChanged()
     }
 
     private fun startScript(c: Call, plan: List<PlannedStep>) {
-        val r = ScriptRunner(CallDtmfSink(c), prompter = Prompter { label -> askUser(label) })
+        val sessionId = monitorSessionId ?: return
+        val r = ScriptRunner(CallDtmfSink(c), prompter = Prompter { label -> askUser(label, sessionId) })
         runner = r
         scriptRunning = true
         val listener = object : ScriptRunner.Listener {
             override fun onStepStarted(index: Int, total: Int, label: String) {
                 main.post {
+                    if (runner !== r) return@post
                     status = "Step ${index + 1} of $total: $label"
                     notifyChanged()
                 }
@@ -324,9 +404,13 @@ object CallSession {
     }
 
     /** Runs on the script thread: shows the question on the call screen and blocks for the answer. */
-    private fun askUser(label: String): String? {
+    private fun askUser(label: String, sessionId: Long): String? {
         val ask = Ask(label)
         main.post {
+            if (sessionId != monitorSessionId || !scriptRunning) {
+                ask.answer.complete("")
+                return@post
+            }
             pendingAsk = ask
             appContext?.let { it.startActivity(InCallActivity.intent(it)) }
             notifyChanged()
@@ -348,8 +432,18 @@ object CallSession {
 
     /** Only call after the last menu key was sent: recorded menu prompts sound like speech too. */
     private fun startHumanDetection() {
+        val sessionId = monitorSessionId ?: return
+        stopHumanDetection(restoreRoute = true)
+        observe(CallMonitor.Signal.ENTER_HOLD)
+        val token = Any()
+        listeningToken = token
         val ctx = appContext
-        val onDetected = HumanDetector.Listener { _ -> main.post { onHumanDetected() } }
+        val onDetected = HumanDetector.Listener { _ ->
+            val atMs = SystemClock.elapsedRealtime()
+            main.post {
+                if (validListeningSession(sessionId, token)) onHumanDetected(atMs)
+            }
+        }
         if (ctx != null && canUseMicrophone(ctx) && call != null) {
             switchToSpeaker()
             listening = true
@@ -358,7 +452,7 @@ object CallSession {
             micProblem = false
             val helper = HoldHelperService.isEnabled(ctx)
             addLog("hold helper: ${if (helper) "on" else "off"}${if (HoldHelperService.running) " (running)" else ""}")
-            val mic = MicHoldListener(micMonitor, unprocessedSupported(ctx), helperOn = helper)
+            val mic = MicHoldListener(micMonitor(sessionId, token), unprocessedSupported(ctx), helperOn = helper)
             micDetector = mic
             mic.start(onDetected)
         } else {
@@ -370,10 +464,12 @@ object CallSession {
         }
     }
 
-    private fun onHumanDetected() {
-        if (call == null) return
+    private fun onHumanDetected(atMs: Long) {
+        if (monitorSessionId == null) return
+        // Preserve the existing heuristic alert, but never treat it as human confirmation.
+        observe(CallMonitor.Signal.SPEECH, CallMonitor.Provenance.LOCAL_ACOUSTIC, atMs)
         stopHumanDetection(restoreRoute = true)
-        showHumanAlert()
+        showHumanAlert(HumanAnsweredActivity.AlertKind.POSSIBLE_UNCONFIRMED)
     }
 
     private fun unprocessedSupported(ctx: Context): Boolean {
@@ -382,6 +478,7 @@ object CallSession {
     }
 
     private fun stopHumanDetection(restoreRoute: Boolean) {
+        listeningToken = null
         manualDetector.stop()
         micDetector?.stop()
         micDetector = null
@@ -409,20 +506,29 @@ object CallSession {
         )
     }
 
-    /** The "Simulate: a person answered" button. */
+    /** Explicit caller confirmation during an active call; otherwise an alert-only demo. */
     fun simulateHumanAnswered(context: Context) {
         if (appContext == null) appContext = context.applicationContext
-        if (call != null) stopHumanDetection(restoreRoute = true)
-        showHumanAlert()
+        val current = call
+        if (current == null) {
+            // Standalone alert demo only: do not alter monitor state or create history.
+            showHumanAlert(HumanAnsweredActivity.AlertKind.DEMO)
+            return
+        }
+        if (stateOf(current) != Call.STATE_ACTIVE || monitorSessionId == null) return
+        stopScript()
+        endLearning()
+        observe(CallMonitor.Signal.ENTER_HOLD, CallMonitor.Provenance.MANUAL)
+        observe(CallMonitor.Signal.CONFIRM_HUMAN, CallMonitor.Provenance.MANUAL)
+        stopHumanDetection(restoreRoute = true)
+        showHumanAlert(HumanAnsweredActivity.AlertKind.USER_CONFIRMED)
     }
 
-    private fun showHumanAlert() {
+    private fun showHumanAlert(kind: HumanAnsweredActivity.AlertKind) {
         val ctx = appContext ?: return
-        status = "A person answered!"
+        status = ctx.getString(kind.titleRes)
         notifyChanged()
-        ctx.startActivity(
-            Intent(ctx, HumanAnsweredActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        )
+        ctx.startActivity(HumanAnsweredActivity.intent(ctx, kind))
     }
 
     // Learn mode.

@@ -24,6 +24,16 @@
         android:gravity="center"
         android:textSize="22sp" />
 
+    <!-- Silent status only: no live-region announcement or far-end speech. -->
+    <TextView
+        android:id="@+id/monitor_status"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:accessibilityLiveRegion="none"
+        android:gravity="center"
+        android:textSize="18sp" />
+
     <!-- Diagnostic build: what the microphone hears (levels and class only, no audio). -->
     <TextView
         android:id="@+id/mic_status"

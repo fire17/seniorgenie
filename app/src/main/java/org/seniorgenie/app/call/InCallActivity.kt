@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import org.seniorgenie.app.R
+import org.seniorgenie.app.human.audio.CallMonitor
 import org.seniorgenie.app.human.audio.MicLevels
 
 /**
@@ -33,6 +34,8 @@ class InCallActivity : Activity(), CallSession.Listener {
 
     private lateinit var title: TextView
     private lateinit var status: TextView
+    private lateinit var monitorStatus: TextView
+    private var shownMonitorState: CallMonitor.State? = null
     private lateinit var answer: Button
     private lateinit var hangup: Button
     private lateinit var simulate: Button
@@ -56,6 +59,7 @@ class InCallActivity : Activity(), CallSession.Listener {
         setContentView(R.layout.activity_in_call)
         title = findViewById(R.id.call_title)
         status = findViewById(R.id.call_status)
+        monitorStatus = findViewById(R.id.monitor_status)
         answer = findViewById(R.id.answer_button)
         hangup = findViewById(R.id.hangup_button)
         simulate = findViewById(R.id.simulate_button)
@@ -103,6 +107,19 @@ class InCallActivity : Activity(), CallSession.Listener {
             ?: call?.details?.handle?.schemeSpecificPart
             ?: getString(R.string.in_call_title)
         status.text = CallSession.status
+        val monitorState = CallSession.monitorSnapshot.state
+        if (monitorState != shownMonitorState) {
+            shownMonitorState = monitorState
+            monitorStatus.setText(when (monitorState) {
+                CallMonitor.State.MENU -> R.string.monitor_menu
+                CallMonitor.State.HOLD_MUSIC -> R.string.monitor_music
+                CallMonitor.State.HOLD_ANNOUNCEMENT -> R.string.monitor_announcement
+                CallMonitor.State.SPEECH_UNCONFIRMED -> R.string.monitor_speech
+                CallMonitor.State.HUMAN_CONFIRMED -> R.string.monitor_confirmed
+                CallMonitor.State.UNKNOWN -> R.string.monitor_unknown
+                CallMonitor.State.ENDED -> R.string.monitor_ended
+            })
+        }
         answer.visibility =
             if (call != null && CallSession.stateOf(call) == Call.STATE_RINGING) View.VISIBLE else View.GONE
         val ask = CallSession.pendingAsk

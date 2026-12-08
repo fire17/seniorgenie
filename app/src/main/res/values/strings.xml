@@ -5,8 +5,8 @@
     <string name="main_intro">Pick a service. SeniorGenie calls it, goes through the phone menu for you, and waits on hold. When a person answers, your phone rings loudly so you can pick up.</string>
     <string name="service_label">Service</string>
     <string name="start">Start call</string>
-    <string name="simulate_human">Simulate: a person answered</string>
-    <string name="manual_human">A person answered (tap if the app missed it)</string>
+    <string name="simulate_human">Demo alert / confirm person on active call</string>
+    <string name="manual_human">I confirm a person answered</string>
     <string name="input_privacy">Kept only in memory for this call. Never saved or sent anywhere.</string>
     <string name="unverified_warning">UNVERIFIED: this phone menu has not been tested. It may press the wrong keys.</string>
     <string name="no_services">No services found.</string>
@@ -29,6 +29,13 @@
     <string name="dial_call">Call</string>
 
     <string name="in_call_title">Call</string>
+    <string name="monitor_menu">Monitor: phone menu</string>
+    <string name="monitor_music">Monitor: possible hold music</string>
+    <string name="monitor_announcement">Monitor: announcement (reported)</string>
+    <string name="monitor_speech">Monitor: speech / possible person — unconfirmed</string>
+    <string name="monitor_confirmed">Monitor: person confirmed by you</string>
+    <string name="monitor_unknown">Monitor: waiting on hold — sound unknown</string>
+    <string name="monitor_ended">Monitor: call ended</string>
     <string name="answer">Answer</string>
     <string name="hang_up">Hang up</string>
     <string name="listening_log">Listening log (no audio is saved)</string>
@@ -40,8 +47,12 @@
     <string name="meter_class">Class: %1$s</string>
     <string name="meter_level">%1$s | level %2$s | peak %3$s</string>
 
-    <string name="human_title">A person answered!</string>
-    <string name="human_body">Someone is on the line now. Pick up and talk.</string>
+    <string name="human_title">Possible person — unconfirmed</string>
+    <string name="human_body">Speech was detected, but it may be a recording. Listen to the call and confirm for yourself. Automatic listening has stopped.</string>
+    <string name="human_confirmed_title">Person confirmed by you</string>
+    <string name="human_confirmed_body">You marked that a live person answered. Return to the call to talk. This is your confirmation, not an automatic detection result.</string>
+    <string name="human_demo_title">Demo alert — no call verified</string>
+    <string name="human_demo_body">This demonstrates the ringtone and vibration only. It does not confirm a person or create monitoring history.</string>
     <string name="human_go_to_call">Go to the call</string>
     <string name="human_dismiss">Dismiss</string>
 

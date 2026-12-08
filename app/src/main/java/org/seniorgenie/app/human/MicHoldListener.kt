@@ -54,6 +54,9 @@ class MicHoldListener(
         /** About 4 times a second. */
         fun onMeter(reading: Reading)
 
+        /** One classified acoustic window; never proof that a live person answered. */
+        fun onSoundClassified(sound: SoundClass) {}
+
         /** One line for the listening log. */
         fun onLog(line: String)
     }
@@ -204,6 +207,7 @@ class MicHoldListener(
 
         val detector = HumanAnswerDetector(config, onWindowClassified = { sound ->
             lastClass = sound
+            monitor.onSoundClassified(sound)
             log(source, "$sound ${MicLevels.format(MicLevels.dbfs(winSumSq, winCount))}")
             winSumSq = 0.0
             winCount = 0
@@ -212,7 +216,7 @@ class MicHoldListener(
         try {
             detector.start { confidence ->
                 if (!stopped()) {
-                    log(source, "PERSON DETECTED (confidence ${"%.2f".format(Locale.US, confidence)})")
+                    log(source, "SPEECH HEURISTIC ALERT (unconfirmed; score ${"%.2f".format(Locale.US, confidence)})")
                     listener.onHumanDetected(confidence)
                 }
             }

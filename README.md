@@ -120,6 +120,38 @@ Still to check on real phones: that the speaker route works on each model,
 that the microphone hears the call while it is on the speaker (some phones
 mute or clean it), and the thresholds on real hold music.
 
+### Silent call monitor (local integration, no live engine)
+
+The call screen now has a separate, silent monitoring status driven by the
+pure-Kotlin `CallMonitor`. Each real call starts a new in-memory session in
+MENU; script completion or Learn mode's **Wait here for a person** enters
+HOLD. Local acoustic windows report possible music, unconfirmed speech, or
+unknown sound. Disconnect ends the monitor. Only the caller's explicit
+**A person answered** action during an active call confirms a person; the
+standalone simulation does not create monitoring history.
+
+The existing speech-duration detector still rings/vibrates as before, but its
+automatic alert is an **unconfirmed heuristic**, not proof of a live person.
+Recorded menus, advertisements and long announcements can trigger it. The
+monitor itself never speaks, rings or sends an announcement into the call.
+Microphone listening still stops at the existing heuristic alert; the monitor
+does not continuously analyze the rest of the conversation.
+
+`SemanticObservationSink` is only an input boundary for a future silent engine,
+not a provider or live integration. It accepts typed labels, a captured session
+token and an `elapsedRealtime` timestamp—no text, audio, digits or numbers.
+Semantic human claims remain tentative; the boundary cannot confirm a person,
+change phase or end a call. Announcement labels require semantic/manual input;
+the local classifier cannot recognize repeated announcement content.
+
+Callbacks are applied on main, guarded by session/listener tokens. Stale,
+wrong-session and future-dated semantic results are discarded; equal-time
+semantic duplicates are dropped. The Android adapter advances same-millisecond
+timestamps for the reducer's strictly increasing clock. State emissions and
+monitor-label updates occur only on state changes; existing diagnostic meter
+and log updates remain separate. There is no monitor history persisted to disk,
+network access, new permission, provider, or verified far-end audio access.
+
 ## Diagnostic build (0.2.1)
 
 On a real phone and a real call, the detector did not fire when a person

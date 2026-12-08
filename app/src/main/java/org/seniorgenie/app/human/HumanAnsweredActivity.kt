@@ -1,6 +1,8 @@
 package org.seniorgenie.app.human
 
 import android.app.Activity
+import android.content.Context
+import android.content.Intent
 import android.media.AudioAttributes
 import android.media.Ringtone
 import android.media.RingtoneManager
@@ -11,11 +13,12 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.TextView
 import org.seniorgenie.app.R
 import org.seniorgenie.app.call.InCallActivity
 
 /**
- * Full-screen "A person answered!" alert with vibration and the default ringtone.
+ * Full-screen call-check alert with an explicit kind, vibration and the default ringtone.
  * Shows over the lock screen. Stops as soon as the user taps a button.
  *
  * TODO (real detection): when triggered while the app is in the background,
@@ -23,6 +26,12 @@ import org.seniorgenie.app.call.InCallActivity
  * starting this activity directly.
  */
 class HumanAnsweredActivity : Activity() {
+
+    enum class AlertKind(val titleRes: Int, val bodyRes: Int) {
+        POSSIBLE_UNCONFIRMED(R.string.human_title, R.string.human_body),
+        USER_CONFIRMED(R.string.human_confirmed_title, R.string.human_confirmed_body),
+        DEMO(R.string.human_demo_title, R.string.human_demo_body),
+    }
 
     private var ringtone: Ringtone? = null
     private var vibrator: Vibrator? = null
@@ -33,6 +42,7 @@ class HumanAnsweredActivity : Activity() {
         setShowWhenLocked(true)
         setTurnScreenOn(true)
         setContentView(R.layout.activity_human_answered)
+        showAlertKind(intent)
 
         findViewById<Button>(R.id.go_to_call_button).setOnClickListener {
             stopAlert()
@@ -43,6 +53,20 @@ class HumanAnsweredActivity : Activity() {
             stopAlert()
             finish()
         }
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        showAlertKind(intent)
+    }
+
+    private fun showAlertKind(intent: Intent?) {
+        val value = intent?.getStringExtra(EXTRA_ALERT_KIND)
+        val kind = AlertKind.entries.firstOrNull { it.name == value }
+            ?: AlertKind.POSSIBLE_UNCONFIRMED
+        findViewById<TextView>(R.id.human_alert_title).setText(kind.titleRes)
+        findViewById<TextView>(R.id.human_alert_body).setText(kind.bodyRes)
     }
 
     override fun onStart() {
@@ -84,5 +108,14 @@ class HumanAnsweredActivity : Activity() {
         ringtone = null
         vibrator?.cancel()
         vibrator = null
+    }
+
+    companion object {
+        private const val EXTRA_ALERT_KIND = "org.seniorgenie.app.human.ALERT_KIND"
+
+        fun intent(context: Context, kind: AlertKind): Intent =
+            Intent(context, HumanAnsweredActivity::class.java)
+                .putExtra(EXTRA_ALERT_KIND, kind.name)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
 }
