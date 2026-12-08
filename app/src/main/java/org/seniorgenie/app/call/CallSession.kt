@@ -141,6 +141,7 @@ object CallSession {
                 SemanticSignal.ANNOUNCEMENT -> CallMonitor.Signal.ANNOUNCEMENT
                 SemanticSignal.HUMAN_CANDIDATE -> CallMonitor.Signal.HUMAN_CANDIDATE
                 SemanticSignal.UNKNOWN -> CallMonitor.Signal.UNKNOWN
+                SemanticSignal.MENU -> CallMonitor.Signal.MENU_OBSERVED
             }
             observe(observation, CallMonitor.Provenance.SEMANTIC_ENGINE, atMs)
         }

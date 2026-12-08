@@ -30,6 +30,12 @@
 
     <string name="in_call_title">Call</string>
     <string name="monitor_menu">Monitor: phone menu</string>
+    <string name="monitor_menu_reported">Monitor: navigating menu — menu reported</string>
+    <string name="monitor_menu_music">Monitor: navigating menu — possible music</string>
+    <string name="monitor_menu_speech">Monitor: navigating menu — speech, unconfirmed</string>
+    <string name="monitor_menu_announcement">Monitor: navigating menu — announcement reported</string>
+    <string name="monitor_menu_person">Monitor: navigating menu — possible person, unconfirmed</string>
+    <string name="monitor_menu_unknown">Monitor: navigating menu — reported sound unknown</string>
     <string name="monitor_music">Monitor: possible hold music</string>
     <string name="monitor_announcement">Monitor: announcement (reported)</string>
     <string name="monitor_speech">Monitor: speech / possible person — unconfirmed</string>

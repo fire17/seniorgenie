@@ -11,4 +11,4 @@ fun interface SemanticObservationSink {
     fun submit(sessionId: Long, atMs: Long, signal: SemanticSignal)
 }
 
-enum class SemanticSignal { MUSIC, SPEECH, ANNOUNCEMENT, HUMAN_CANDIDATE, UNKNOWN }
+enum class SemanticSignal { MUSIC, SPEECH, ANNOUNCEMENT, HUMAN_CANDIDATE, UNKNOWN, MENU }

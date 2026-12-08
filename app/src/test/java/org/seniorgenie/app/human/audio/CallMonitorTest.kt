@@ -5,6 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.seniorgenie.app.human.audio.CallMonitor.AudibleState
 import org.seniorgenie.app.human.audio.CallMonitor.Phase
 import org.seniorgenie.app.human.audio.CallMonitor.Provenance
 import org.seniorgenie.app.human.audio.CallMonitor.Signal
@@ -24,16 +25,231 @@ class CallMonitorTest {
     }
 
     @Test
-    fun menuGuardsAudioAndUnconfirmedSemanticClaims() {
+    fun menuGuardsNonSemanticAudioAndRawConfirmation() {
         val monitor = CallMonitor()
         var time = 0L
-        for (source in Provenance.values()) {
+        for (source in Provenance.values().filter { it != Provenance.SEMANTIC_ENGINE }) {
             for (signal in listOf(Signal.MUSIC, Signal.SPEECH, Signal.ANNOUNCEMENT,
-                Signal.HUMAN_CANDIDATE, Signal.UNKNOWN, Signal.CONFIRM_HUMAN)) {
+                Signal.HUMAN_CANDIDATE, Signal.UNKNOWN, Signal.MENU_OBSERVED, Signal.CONFIRM_HUMAN)) {
                 assertNull(monitor.feed(time++, signal, source))
                 assertEquals(State.MENU, monitor.snapshot.state)
                 assertEquals(Phase.MENU, monitor.snapshot.phase)
+                assertNull(monitor.snapshot.audibleState)
             }
+        }
+        assertNull(monitor.feed(time, Signal.CONFIRM_HUMAN, Provenance.SEMANTIC_ENGINE))
+        assertEquals(State.MENU, monitor.snapshot.state)
+        assertNull(monitor.snapshot.audibleState)
+    }
+
+    private val passiveLabels = listOf(
+        Signal.UNKNOWN to AudibleState.UNKNOWN,
+        Signal.MENU_OBSERVED to AudibleState.MENU,
+        Signal.MUSIC to AudibleState.MUSIC,
+        Signal.SPEECH to AudibleState.SPEECH,
+        Signal.ANNOUNCEMENT to AudibleState.ANNOUNCEMENT,
+        Signal.HUMAN_CANDIDATE to AudibleState.HUMAN_CANDIDATE,
+    )
+
+    @Test
+    fun everySemanticMenuLabelEmitsOnlyAnAudibleChange() {
+        val monitor = CallMonitor()
+        var time = 0L
+        for ((signal, audible) in passiveLabels) {
+            val emission = monitor.feed(time, signal, Provenance.SEMANTIC_ENGINE)
+            assertNotNull(emission)
+            assertEquals(State.MENU, emission?.state)
+            assertEquals(Phase.MENU, emission?.phase)
+            assertEquals(audible, emission?.audibleState)
+            assertEquals(time, emission?.changedAtMs)
+            assertNull(monitor.feed(++time, signal, Provenance.SEMANTIC_ENGINE))
+            assertEquals(emission, monitor.snapshot)
+            time++
+        }
+    }
+
+    @Test
+    fun noObservationAndExplicitUnknownAreDistinctEvenWhenMenuStateDoesNotChange() {
+        val monitor = CallMonitor(5)
+        assertNull(monitor.snapshot.audibleState)
+        val unknown = monitor.feed(5, Signal.UNKNOWN, Provenance.SEMANTIC_ENGINE)
+        assertNotNull(unknown)
+        assertEquals(State.MENU, unknown?.state)
+        assertEquals(AudibleState.UNKNOWN, unknown?.audibleState)
+        assertEquals(5L, unknown?.changedAtMs)
+        assertNull(monitor.feed(6, Signal.UNKNOWN, Provenance.SEMANTIC_ENGINE))
+        assertEquals(unknown, monitor.snapshot)
+        val music = monitor.feed(7, Signal.MUSIC, Provenance.SEMANTIC_ENGINE)
+        assertEquals(State.MENU, music?.state)
+        assertEquals(AudibleState.MUSIC, music?.audibleState)
+        assertEquals(7L, music?.changedAtMs)
+    }
+
+    @Test
+    fun menuDuplicateAndIneligibleInputsAdvanceWatermarkWithoutEmission() {
+        val monitor = CallMonitor()
+        val music = monitor.feed(10, Signal.MUSIC, Provenance.SEMANTIC_ENGINE)
+        assertNotNull(music)
+        assertNull(monitor.feed(20, Signal.MUSIC, Provenance.SEMANTIC_ENGINE))
+        assertNull(monitor.feed(19, Signal.SPEECH, Provenance.SEMANTIC_ENGINE))
+        assertNull(monitor.feed(20, Signal.MENU_OBSERVED, Provenance.SEMANTIC_ENGINE))
+        assertEquals(music, monitor.snapshot)
+        assertNull(monitor.feed(30, Signal.ANNOUNCEMENT, Provenance.LOCAL_ACOUSTIC))
+        assertNull(monitor.feed(29, Signal.UNKNOWN, Provenance.SEMANTIC_ENGINE))
+        assertNull(monitor.feed(30, Signal.UNKNOWN, Provenance.SEMANTIC_ENGINE))
+        assertEquals(music, monitor.snapshot)
+        assertEquals(AudibleState.SPEECH,
+            monitor.feed(31, Signal.SPEECH, Provenance.SEMANTIC_ENGINE)?.audibleState)
+    }
+
+    @Test
+    fun repeatedMenuHumanCandidatesNeverConfirmOrGainControl() {
+        val monitor = CallMonitor()
+        repeat(100) { index ->
+            monitor.feed(index.toLong(), Signal.HUMAN_CANDIDATE, Provenance.SEMANTIC_ENGINE)
+            assertEquals(State.MENU, monitor.snapshot.state)
+            assertEquals(Phase.MENU, monitor.snapshot.phase)
+            assertEquals(AudibleState.HUMAN_CANDIDATE, monitor.snapshot.audibleState)
+        }
+        val candidate = monitor.snapshot
+        var time = 100L
+        for (signal in listOf(Signal.CONFIRM_HUMAN, Signal.ENTER_MENU, Signal.ENTER_HOLD, Signal.END)) {
+            assertNull(monitor.feed(time++, signal, Provenance.SEMANTIC_ENGINE))
+            assertEquals(candidate, monitor.snapshot)
+        }
+    }
+
+    @Test
+    fun phaseControlsClearAudibleOnlyOnActualTransitionAndRepeatsAdvanceWatermark() {
+        for (source in listOf(Provenance.MANUAL, Provenance.SYSTEM)) {
+            val monitor = CallMonitor()
+            val menu = monitor.feed(1, Signal.MENU_OBSERVED, Provenance.SEMANTIC_ENGINE)
+            assertNotNull(menu)
+            assertNull(monitor.feed(10, Signal.ENTER_MENU, source))
+            assertNull(monitor.feed(9, Signal.MUSIC, Provenance.SEMANTIC_ENGINE))
+            assertNull(monitor.feed(10, Signal.SPEECH, Provenance.SEMANTIC_ENGINE))
+            assertEquals(menu, monitor.snapshot)
+            val hold = monitor.feed(11, Signal.ENTER_HOLD, source)
+            assertEquals(State.UNKNOWN, hold?.state)
+            assertEquals(Phase.HOLD, hold?.phase)
+            assertNull(hold?.audibleState)
+            assertEquals(11L, hold?.changedAtMs)
+            val music = monitor.feed(12, Signal.MUSIC)
+            assertNotNull(music)
+            assertNull(monitor.feed(20, Signal.ENTER_HOLD, source))
+            assertNull(monitor.feed(19, Signal.UNKNOWN, Provenance.SEMANTIC_ENGINE))
+            assertNull(monitor.feed(20, Signal.SPEECH, Provenance.SEMANTIC_ENGINE))
+            assertEquals(music, monitor.snapshot)
+            val backToMenu = monitor.feed(21, Signal.ENTER_MENU, source)
+            assertEquals(State.MENU, backToMenu?.state)
+            assertEquals(Phase.MENU, backToMenu?.phase)
+            assertNull(backToMenu?.audibleState)
+            assertEquals(21L, backToMenu?.changedAtMs)
+        }
+    }
+
+    @Test
+    fun resetClearsMenuObservationEmitsAndRejectsOldSessionLabels() {
+        val monitor = CallMonitor()
+        monitor.feed(10, Signal.UNKNOWN, Provenance.SEMANTIC_ENGINE)
+        val oldSession = monitor.snapshot.sessionId
+        val reset = monitor.reset(2)
+        assertNotNull(reset)
+        assertEquals(State.MENU, reset?.state)
+        assertEquals(Phase.MENU, reset?.phase)
+        assertNull(reset?.audibleState)
+        assertEquals(2L, reset?.changedAtMs)
+        assertEquals(oldSession + 1, monitor.snapshot.sessionId)
+        assertNull(monitor.feed(1000, Signal.MUSIC, Provenance.SEMANTIC_ENGINE, oldSession))
+        assertNull(monitor.feed(1, Signal.SPEECH, Provenance.SEMANTIC_ENGINE))
+        assertEquals(reset, monitor.snapshot)
+        assertEquals(AudibleState.MUSIC,
+            monitor.feed(2, Signal.MUSIC, Provenance.SEMANTIC_ENGINE)?.audibleState)
+    }
+
+    @Test
+    fun endClearsMenuObservationAndRejectsLaterLabelsUntilReset() {
+        val monitor = CallMonitor()
+        monitor.feed(1, Signal.HUMAN_CANDIDATE, Provenance.SEMANTIC_ENGINE)
+        val ended = monitor.feed(2, Signal.END, Provenance.SYSTEM)
+        assertEquals(State.ENDED, ended?.state)
+        assertNull(ended?.audibleState)
+        assertEquals(2L, ended?.changedAtMs)
+        for ((index, label) in passiveLabels.withIndex()) {
+            assertNull(monitor.feed(index + 3L, label.first, Provenance.SEMANTIC_ENGINE))
+            assertEquals(ended, monitor.snapshot)
+        }
+        assertNotNull(monitor.reset())
+        assertNull(monitor.snapshot.audibleState)
+        assertEquals(AudibleState.UNKNOWN,
+            monitor.feed(0, Signal.UNKNOWN, Provenance.SEMANTIC_ENGINE)?.audibleState)
+    }
+
+    @Test
+    fun manualConfirmationClearsAudibleAndLatchesBothFieldsUntilEndOrReset() {
+        for (endBeforeReset in listOf(false, true)) {
+            val monitor = holding()
+            monitor.feed(1, Signal.HUMAN_CANDIDATE, Provenance.SEMANTIC_ENGINE)
+            val confirmed = monitor.feed(2, Signal.CONFIRM_HUMAN, Provenance.MANUAL)
+            assertEquals(State.HUMAN_CONFIRMED, confirmed?.state)
+            assertNull(confirmed?.audibleState)
+            assertEquals(2L, confirmed?.changedAtMs)
+            var time = 3L
+            for (signal in Signal.values().filter { it != Signal.END }) {
+                for (source in Provenance.values()) {
+                    assertNull(monitor.feed(time++, signal, source))
+                    assertEquals(confirmed, monitor.snapshot)
+                }
+            }
+            for (source in listOf(Provenance.LOCAL_ACOUSTIC, Provenance.SEMANTIC_ENGINE)) {
+                assertNull(monitor.feed(time++, Signal.END, source))
+                assertEquals(confirmed, monitor.snapshot)
+            }
+            if (endBeforeReset) {
+                val ended = monitor.feed(time, Signal.END, Provenance.MANUAL)
+                assertEquals(State.ENDED, ended?.state)
+                assertNull(ended?.audibleState)
+            }
+            assertNotNull(monitor.reset())
+            assertNull(monitor.snapshot.audibleState)
+            assertEquals(AudibleState.SPEECH,
+                monitor.feed(0, Signal.SPEECH, Provenance.SEMANTIC_ENGINE)?.audibleState)
+        }
+    }
+
+    @Test
+    fun holdPreservesStateMappingAndTracksEligibleAudibleLabels() {
+        val monitor = holding()
+        val labels = listOf(
+            Triple(Signal.MUSIC, AudibleState.MUSIC, State.HOLD_MUSIC),
+            Triple(Signal.ANNOUNCEMENT, AudibleState.ANNOUNCEMENT, State.HOLD_ANNOUNCEMENT),
+            Triple(Signal.SPEECH, AudibleState.SPEECH, State.SPEECH_UNCONFIRMED),
+            Triple(Signal.HUMAN_CANDIDATE, AudibleState.HUMAN_CANDIDATE, State.SPEECH_UNCONFIRMED),
+            Triple(Signal.MENU_OBSERVED, AudibleState.MENU, State.SPEECH_UNCONFIRMED),
+            Triple(Signal.UNKNOWN, AudibleState.UNKNOWN, State.UNKNOWN),
+        )
+        var time = 1L
+        for ((signal, audible, state) in labels) {
+            val emission = monitor.feed(time, signal, Provenance.SEMANTIC_ENGINE)
+            assertNotNull(emission)
+            assertEquals(Phase.HOLD, emission?.phase)
+            assertEquals(state, emission?.state)
+            assertEquals(audible, emission?.audibleState)
+            assertEquals(time, emission?.changedAtMs)
+            assertNull(monitor.feed(++time, signal, Provenance.SEMANTIC_ENGINE))
+            assertEquals(emission, monitor.snapshot)
+            time++
+        }
+        val before = monitor.snapshot
+        for (signal in listOf(Signal.ANNOUNCEMENT, Signal.HUMAN_CANDIDATE, Signal.MENU_OBSERVED)) {
+            assertNull(monitor.feed(time++, signal))
+            assertEquals(before, monitor.snapshot)
+        }
+        for ((signal, audible, state) in listOf(labels[0], labels[2], labels[5])) {
+            val emission = monitor.feed(time++, signal)
+            assertNotNull(emission)
+            assertEquals(state, emission?.state)
+            assertEquals(audible, emission?.audibleState)
         }
     }
 

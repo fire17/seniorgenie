@@ -35,7 +35,7 @@ class InCallActivity : Activity(), CallSession.Listener {
     private lateinit var title: TextView
     private lateinit var status: TextView
     private lateinit var monitorStatus: TextView
-    private var shownMonitorState: CallMonitor.State? = null
+    private var shownMonitorStatus: Pair<CallMonitor.State, CallMonitor.AudibleState?>? = null
     private lateinit var answer: Button
     private lateinit var hangup: Button
     private lateinit var simulate: Button
@@ -107,11 +107,20 @@ class InCallActivity : Activity(), CallSession.Listener {
             ?: call?.details?.handle?.schemeSpecificPart
             ?: getString(R.string.in_call_title)
         status.text = CallSession.status
-        val monitorState = CallSession.monitorSnapshot.state
-        if (monitorState != shownMonitorState) {
-            shownMonitorState = monitorState
-            monitorStatus.setText(when (monitorState) {
-                CallMonitor.State.MENU -> R.string.monitor_menu
+        val monitor = CallSession.monitorSnapshot
+        val monitorStatusKey = monitor.state to monitor.audibleState
+        if (monitorStatusKey != shownMonitorStatus) {
+            shownMonitorStatus = monitorStatusKey
+            monitorStatus.setText(when (monitor.state) {
+                CallMonitor.State.MENU -> when (monitor.audibleState) {
+                    null -> R.string.monitor_menu
+                    CallMonitor.AudibleState.MENU -> R.string.monitor_menu_reported
+                    CallMonitor.AudibleState.MUSIC -> R.string.monitor_menu_music
+                    CallMonitor.AudibleState.SPEECH -> R.string.monitor_menu_speech
+                    CallMonitor.AudibleState.ANNOUNCEMENT -> R.string.monitor_menu_announcement
+                    CallMonitor.AudibleState.HUMAN_CANDIDATE -> R.string.monitor_menu_person
+                    CallMonitor.AudibleState.UNKNOWN -> R.string.monitor_menu_unknown
+                }
                 CallMonitor.State.HOLD_MUSIC -> R.string.monitor_music
                 CallMonitor.State.HOLD_ANNOUNCEMENT -> R.string.monitor_announcement
                 CallMonitor.State.SPEECH_UNCONFIRMED -> R.string.monitor_speech

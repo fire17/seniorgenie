@@ -12,6 +12,7 @@ class CallMonitor(startedAtMs: Long = 0L) {
         MENU, HOLD_MUSIC, HOLD_ANNOUNCEMENT, SPEECH_UNCONFIRMED, HUMAN_CONFIRMED, UNKNOWN, ENDED,
     }
     enum class Provenance { LOCAL_ACOUSTIC, SEMANTIC_ENGINE, MANUAL, SYSTEM }
+    enum class AudibleState { UNKNOWN, MENU, MUSIC, SPEECH, ANNOUNCEMENT, HUMAN_CANDIDATE }
 
     enum class Signal {
         MUSIC,
@@ -21,6 +22,8 @@ class CallMonitor(startedAtMs: Long = 0L) {
         /** A future engine's claim is still only a candidate, never confirmation. */
         HUMAN_CANDIDATE,
         UNKNOWN,
+        /** Passive audio label, never the privileged ENTER_MENU control. */
+        MENU_OBSERVED,
         /** Controls accept MANUAL/SYSTEM; CONFIRM_HUMAN accepts MANUAL only. */
         ENTER_MENU, ENTER_HOLD, CONFIRM_HUMAN, END,
     }
@@ -41,8 +44,10 @@ class CallMonitor(startedAtMs: Long = 0L) {
         val sessionId: Long,
         val phase: Phase,
         val state: State,
-        /** Time of the last state transition, not the most recent duplicate observation. */
+        /** Time of the last phase/state/audible change, not a duplicate observation. */
         val changedAtMs: Long,
+        /** null means no observation; UNKNOWN means a fresh but unknown audio report. */
+        val audibleState: AudibleState? = null,
     )
 
     init {
@@ -58,7 +63,8 @@ class CallMonitor(startedAtMs: Long = 0L) {
     private var sessionStartedAtMs = startedAtMs
 
     /**
-     * Returns an emission only when state changes. Wrong-session, stale, equal-time and
+     * Returns an emission only when phase, state or audible observation changes.
+     * Wrong-session, stale, equal-time and
      * post-END inputs do nothing. Every otherwise fresh observation advances the watermark,
      * even if its source/phase is ineligible; adapters must serialize a common clock.
      * Equal-time conflicting inputs are first-wins; no reordering or buffering is attempted.
@@ -78,61 +84,73 @@ class CallMonitor(startedAtMs: Long = 0L) {
 
         val manual = observation.provenance == Provenance.MANUAL
         val control = manual || observation.provenance == Provenance.SYSTEM
-        val nextState = when (observation.signal) {
-            Signal.END -> if (control) State.ENDED else snapshot.state
-            else -> {
-                if (snapshot.state == State.HUMAN_CONFIRMED) return null
+        if (observation.signal == Signal.END) {
+            return if (control) transition(snapshot.phase, State.ENDED, null, observation.atMs) else null
+        }
+        if (snapshot.state == State.HUMAN_CONFIRMED) return null
+        when (observation.signal) {
+            Signal.ENTER_MENU -> {
+                if (!control || snapshot.phase == Phase.MENU) return null
+                return transition(Phase.MENU, State.MENU, null, observation.atMs)
+            }
+            Signal.ENTER_HOLD -> {
+                if (!control || snapshot.phase == Phase.HOLD) return null
+                return transition(Phase.HOLD, State.UNKNOWN, null, observation.atMs)
+            }
+            Signal.CONFIRM_HUMAN -> {
+                return if (manual && snapshot.phase == Phase.HOLD) {
+                    transition(snapshot.phase, State.HUMAN_CONFIRMED, null, observation.atMs)
+                } else null
+            }
+            else -> Unit
+        }
+
+        // MENU reports are passive and semantic-only. Preserve existing HOLD eligibility:
+        // local duration/acoustic heuristics cannot label an announcement, menu or person.
+        if (snapshot.phase == Phase.MENU && observation.provenance != Provenance.SEMANTIC_ENGINE) return null
+        val audible = when (observation.signal) {
+            Signal.MUSIC -> AudibleState.MUSIC
+            Signal.SPEECH -> AudibleState.SPEECH
+            Signal.UNKNOWN -> AudibleState.UNKNOWN
+            Signal.ANNOUNCEMENT, Signal.HUMAN_CANDIDATE, Signal.MENU_OBSERVED -> {
+                if (observation.provenance == Provenance.LOCAL_ACOUSTIC) return null
                 when (observation.signal) {
-                    Signal.ENTER_MENU -> {
-                        if (!control) return null
-                        return transition(Phase.MENU, State.MENU, observation.atMs)
-                    }
-                    Signal.ENTER_HOLD -> {
-                        if (!control || snapshot.phase == Phase.HOLD) return null
-                        return transition(Phase.HOLD, State.UNKNOWN, observation.atMs)
-                    }
-                    Signal.CONFIRM_HUMAN ->
-                        if (manual && snapshot.phase == Phase.HOLD) State.HUMAN_CONFIRMED else snapshot.state
-                    else -> {
-                        if (snapshot.phase == Phase.MENU) return null
-                        when (observation.signal) {
-                            Signal.MUSIC -> State.HOLD_MUSIC
-                            Signal.SPEECH -> State.SPEECH_UNCONFIRMED
-                            Signal.HUMAN_CANDIDATE ->
-                                if (observation.provenance != Provenance.LOCAL_ACOUSTIC) {
-                                    State.SPEECH_UNCONFIRMED
-                                } else snapshot.state
-                            Signal.ANNOUNCEMENT ->
-                                if (observation.provenance != Provenance.LOCAL_ACOUSTIC) {
-                                    State.HOLD_ANNOUNCEMENT
-                                } else snapshot.state
-                            Signal.UNKNOWN -> State.UNKNOWN
-                            else -> snapshot.state
-                        }
-                    }
+                    Signal.ANNOUNCEMENT -> AudibleState.ANNOUNCEMENT
+                    Signal.HUMAN_CANDIDATE -> AudibleState.HUMAN_CANDIDATE
+                    else -> AudibleState.MENU
                 }
             }
+            else -> return null
         }
-        return transition(snapshot.phase, nextState, observation.atMs)
+        val nextState = if (snapshot.phase == Phase.MENU) State.MENU else when (audible) {
+            AudibleState.MUSIC -> State.HOLD_MUSIC
+            AudibleState.SPEECH, AudibleState.HUMAN_CANDIDATE -> State.SPEECH_UNCONFIRMED
+            AudibleState.ANNOUNCEMENT -> State.HOLD_ANNOUNCEMENT
+            AudibleState.UNKNOWN -> State.UNKNOWN
+            AudibleState.MENU -> snapshot.state
+        }
+        return transition(snapshot.phase, nextState, audible, observation.atMs)
     }
 
     /**
      * Starts a new MENU session with a new token, even if the state was already MENU.
      * Old-session observations cannot affect it. The new clock may restart at zero.
-     * Like accept, returns null if state did not change; read snapshot for the new token.
+     * Like accept, emits only for a phase/state/audible change; read snapshot for the new token.
      */
     fun reset(startedAtMs: Long = 0L): Snapshot? {
         require(startedAtMs >= 0) { "Negative session timestamp" }
-        val previousState = snapshot.state
+        val previous = snapshot
         snapshot = Snapshot(Math.addExact(snapshot.sessionId, 1L), Phase.MENU, State.MENU, startedAtMs)
         sessionStartedAtMs = startedAtMs
         lastObservedAtMs = null
-        return snapshot.takeIf { previousState != it.state }
+        return snapshot.takeIf {
+            previous.phase != it.phase || previous.state != it.state || previous.audibleState != it.audibleState
+        }
     }
 
-    private fun transition(phase: Phase, state: State, atMs: Long): Snapshot? {
-        if (snapshot.state == state) return null
-        snapshot = Snapshot(snapshot.sessionId, phase, state, atMs)
+    private fun transition(phase: Phase, state: State, audibleState: AudibleState?, atMs: Long): Snapshot? {
+        if (snapshot.phase == phase && snapshot.state == state && snapshot.audibleState == audibleState) return null
+        snapshot = Snapshot(snapshot.sessionId, phase, state, atMs, audibleState)
         return snapshot
     }
 }
